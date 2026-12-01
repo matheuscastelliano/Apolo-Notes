@@ -45,6 +45,7 @@ from .errors import ApoloError
 from .i18n import t
 from .notes.render import format_duration
 from .notes.reparse import is_placeholder_title, read_note
+from .session.summary import PROJECT_AUTO, PROJECT_INBOX
 from .ui.overlay import Overlay
 from .ui.settings_window import SettingsWindow
 from .ui.people_dialog import ask_people
@@ -231,9 +232,13 @@ def run_app(open_settings: bool = False) -> int:
         """Janela de parada. Chamada de qualquer thread."""
         title = t("stop.ended", duration=format_duration(duration))
         people = controller.expected_participants
+        projects, projects_dir = controller.vault_projects()
+        default = (PROJECT_INBOX if controller.config.get("default_project") == "inbox"
+                   else PROJECT_AUTO)
         root.after(0, lambda: ask_finalize_window(
             root, title=title, presets=controller.presets, selected=preset,
             on_done=on_done, hint=t("stop.hint"), initial_participants=people,
+            projects=projects, default_project=default, projects_dir=projects_dir,
         ))
 
     def ask_voices(review, on_done) -> None:

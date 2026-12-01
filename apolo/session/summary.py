@@ -44,6 +44,16 @@ class FinalizeChoice:
     save_voices: bool = True
     # So estas vozes viram amostra (as que voce ouviu ou nomeou). None = todas.
     save_only: set[str] | None = None
+    # Projeto da nota: PROJECT_AUTO, PROJECT_INBOX ou o nome de um projeto.
+    # None = o `default_project` da config.
+    project: str | None = None
+    # Pasta escolhida a mao na janela de parada: ganha do projeto.
+    folder: str = ""
+
+
+# Valores especiais de FinalizeChoice.project.
+PROJECT_AUTO = "<auto>"  # o resumo escolhe entre os projetos do vault
+PROJECT_INBOX = "<inbox>"  # sem projeto: a nota fica na pasta das notas
 
 
 def build_summary(
@@ -54,15 +64,20 @@ def build_summary(
     preset: SummaryPreset,
     my_name: str = "",
     vault: VaultContext | None = None,
+    project: str | None = None,
 ) -> tuple[SummaryResult, ApoloError | None]:
     """Resumo pronto para o render_final, e o erro se o modelo falhou.
 
     Com `vault`: o modelo escolhe projetos e tags das listas do vault; o que
     nao estiver nelas nao entra (tag inventada vira palavra-chave).
+    `project` (ver FinalizeChoice.project) troca a escolha do modelo pela sua.
     """
     fallback_title = meta.title or t("note.untitled")
     meta.my_name = my_name  # o rotulo "Eu" da transcricao vira o seu nome
     meta.vault_tags = vault is not None
+    if vault is not None:
+        # O projeto que voce marcou vale mesmo se o resumo falhar.
+        meta.projects = _chosen_projects(project, [], vault)
     if not any(isinstance(e, Segment) and e.text.strip() for e in entries):
         body = f"## {t('note.summary')}\n*{t('note.summary.nothing')}*"
         return SummaryResult(title=fallback_title, body_markdown=body), None
@@ -86,7 +101,7 @@ def build_summary(
         result = summarize_with_retry(summarizer, request)
         if vault is not None:
             _fit_to_vault(result, vault)
-            meta.projects = list(result.projects)
+            meta.projects = _chosen_projects(project, result.projects, vault)
         return result, None
     except ApoloError as exc:
         log.error("Resumo falhou: %s", exc)
@@ -105,6 +120,15 @@ def _fit_to_vault(result: SummaryResult, vault: VaultContext) -> None:
         if project and project not in projects:
             projects.append(project)
     result.projects = projects
+
+
+def _chosen_projects(project: str | None, suggested: list[str], vault: VaultContext) -> list[str]:
+    """Os projetos da nota: os do modelo, nenhum (inbox) ou o que voce marcou."""
+    if project in (None, "", PROJECT_AUTO):
+        return list(suggested)
+    if project == PROJECT_INBOX:
+        return []
+    return [vault.match_project(project) or project]
 
 
 # Espera entre as tentativas do resumo, em segundos (3 tentativas no total).

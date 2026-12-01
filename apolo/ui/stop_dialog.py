@@ -4,6 +4,7 @@
     | Tipo:          [Cliente        v]    |
     | Titulo:        [opcional_________]   |
     | Quem estava:   [Joao, Ana________]   |
+    | Projeto:       [Automatico     v]    |
     |                     [Gerar resumo]   |
     +--------------------------------------+
 
@@ -18,13 +19,15 @@ Tambem serve o "Resumir de novo", com os campos ja preenchidos pela nota.
 from __future__ import annotations
 
 import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog
 from tkinter import font as tkfont
 from tkinter import ttk
 from typing import Callable
 
 from ..i18n import t
 from ..presets import SummaryPreset
-from ..session.summary import FinalizeChoice
+from ..session.summary import PROJECT_AUTO, PROJECT_INBOX, FinalizeChoice
 
 _HINT = "#6b6b70"
 
@@ -40,8 +43,15 @@ def ask_finalize(
     initial_title: str = "",
     initial_participants: list[str] | None = None,
     button: str = "",
+    projects: list[str] | None = None,
+    default_project: str = PROJECT_AUTO,
+    projects_dir: Path | None = None,
 ) -> tk.Toplevel:
-    """Abre a janela e chama `on_done` uma unica vez, na main thread."""
+    """Abre a janela e chama `on_done` uma unica vez, na main thread.
+
+    Com `projects` (o vault tem pasta de projetos) aparece o campo Projeto:
+    Automatico, Inbox, um dos projetos ou "Escolher pasta...".
+    """
     win = tk.Toplevel(root)
     win.title(title)
     win.resizable(False, False)
@@ -80,6 +90,43 @@ def ask_finalize(
     )
     row += 1
 
+    project_var = tk.StringVar()
+    labels: dict[str, str] = {}  # rotulo do combo -> FinalizeChoice.project
+    folder = {"path": ""}  # pasta escolhida a mao
+    if projects is not None:
+        labels = {t("stop.project.auto"): PROJECT_AUTO, t("stop.project.inbox"): PROJECT_INBOX}
+        labels.update({p: p for p in projects})
+        pick = t("stop.project.pick")
+        start = next((k for k, v in labels.items() if v == default_project), None)
+        project_var.set(start or t("stop.project.auto"))
+        combo = ttk.Combobox(frame, textvariable=project_var, state="readonly", width=32,
+                             values=[*labels, pick])
+        ttk.Label(frame, text=t("stop.project")).grid(
+            row=row, column=0, sticky="w", padx=(0, 12), pady=(8, 3))
+        combo.grid(row=row, column=1, sticky="ew", pady=(8, 3))
+        row += 1
+        last = {"value": project_var.get()}
+
+        def on_project(_event=None) -> None:
+            if project_var.get() != pick:
+                last["value"] = project_var.get()
+                folder["path"] = "" if project_var.get() in labels else folder["path"]
+                return
+            chosen_dir = filedialog.askdirectory(
+                parent=win, title=t("stop.project.pick"), mustexist=False,
+                initialdir=str(projects_dir) if projects_dir else None,
+            )
+            if not chosen_dir:
+                project_var.set(last["value"])
+                return
+            folder["path"] = str(Path(chosen_dir))
+            shown = Path(chosen_dir).name or str(chosen_dir)
+            combo.configure(values=[*labels, shown, pick])
+            project_var.set(shown)
+            last["value"] = shown
+
+        combo.bind("<<ComboboxSelected>>", on_project)
+
     state = {"done": False}
 
     def finish(_event=None) -> None:
@@ -88,8 +135,11 @@ def ask_finalize(
         state["done"] = True
         chosen = next((p for p in presets if p.name == preset_var.get()), selected)
         people = [p.strip() for p in people_var.get().replace(";", ",").split(",") if p.strip()]
+        project = labels.get(project_var.get()) if projects is not None else None
+        path = folder["path"] if projects is not None and project is None else ""
         win.destroy()
-        on_done(FinalizeChoice(chosen, title_var.get().strip(), people))
+        on_done(FinalizeChoice(chosen, title_var.get().strip(), people,
+                               project=project, folder=path))
 
     ttk.Button(frame, text=button or t("stop.generate"), command=finish).grid(
         row=row, column=1, sticky="e", pady=(12, 0)

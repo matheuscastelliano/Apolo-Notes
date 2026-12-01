@@ -87,7 +87,17 @@ Com as notas dentro de um vault do Obsidian (Configurações ▸ Notas ▸
 - O resumo escolhe o projeto entre as subpastas da **Pasta dos projetos** (vazio
   = a pasta com "projeto" no nome, ex.: `02 PROJETOS 🏆`), com a ajuda das tags e
   das pessoas que já aparecem nas notas de cada projeto. A nota ganha
-  `projects: ["[[Vertis]]"]` e vai para `<projeto>/Apolo Notes`.
+  `projects: ["[[Vertis]]"]` e vai para a pasta do **modelo de pasta**
+  (padrão `{projeto}/Reuniões/{ano}/{mes} {mes_nome}`, ou seja
+  `Vertis/Reuniões/2026/12 Dezembro`). Campos: `{projeto}`, `{ano}`, `{mes}`,
+  `{mes_nome}` (Dezembro) e `{month_name}` (December).
+- Na janela de parada, o campo **Projeto** deixa trocar a escolha: Automático
+  (o resumo escolhe), Inbox (fica na pasta das notas, sem projeto), um projeto
+  ou *Escolher pasta…*. O que vem marcado é o **Projeto ao parar** das
+  configurações.
+- **Tags bloqueadas** (padrão `task, todo`) nunca entram em `tags`. A tag que o
+  plugin TaskNotes usa para marcar tarefas também é bloqueada sozinha: sem isso,
+  a nota da reunião virava uma tarefa no TaskNotes.
 - As tags do vault são lidas durante a gravação e guardadas em
   `%APPDATA%\Apolo\vault_tags.json` (na 1ª leitura, com o disco frio, pode
   levar quase 1 minuto).

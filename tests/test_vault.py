@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -13,7 +14,7 @@ from apolo.notes.render import NoteMeta
 from apolo.notes.writer import NoteWriter
 from apolo.presets import SummaryPreset
 from apolo.providers.base import Segment, SummaryResult
-from apolo.session.summary import FinalizeChoice, build_summary
+from apolo.session.summary import PROJECT_INBOX, FinalizeChoice, build_summary
 from test_session import PRESET, FakeTranscriber, run_session, silence, speech
 
 pytestmark = pytest.mark.usefixtures("portuguese")
@@ -187,7 +188,9 @@ def test_session_files_the_note_under_its_project(config, monkeypatch, brain, tm
     summarizer = VaultSummarizer()
     s, path, _ = run_session(config, monkeypatch, FakeTranscriber(), [speech()], [silence()],
                              summarizer=summarizer, choice=FinalizeChoice(PRESET))
-    assert path.parent == projects / "Vertis" / "Apolo Notes"
+    when = s.meta.start
+    assert path.parent == vault.project_folder(projects, "Vertis", when)
+    assert path.parent.parent.parent == projects / "Vertis" / "Reuniões"
     assert not list(apolo.glob("2026*.md"))
     text = path.read_text(encoding="utf-8")
     assert 'projects: ["[[Vertis]]"]' in text and "tags: [SmartOSS]" in text
@@ -202,3 +205,115 @@ def test_session_keeps_the_note_in_place_when_turned_off(config, monkeypatch, br
                              summarizer=VaultSummarizer(), choice=FinalizeChoice(PRESET))
     assert path.parent == apolo
     assert "projects" not in path.read_text(encoding="utf-8").split("---")[1]
+
+
+# ------------------------------------------------- modelo de pasta (01/12)
+
+
+def test_project_folder_follows_the_template(tmp_path):
+    when = datetime(2026, 12, 1, 10, 0)
+    assert vault.project_folder(tmp_path, "Vertis", when) == (
+        tmp_path / "Vertis" / "Reuniões" / "2026" / "12 Dezembro")
+    assert vault.project_folder(tmp_path, "Vertis", when, "{project}/{year}-{month} {month_name}") \
+        == tmp_path / "Vertis" / "2026-12 December"
+    # Campo que nao existe: volta para o padrao em vez de quebrar o fim da reuniao.
+    assert vault.project_folder(tmp_path, "Vertis", when, "{projeto}/{oops}") == (
+        tmp_path / "Vertis" / "Reuniões" / "2026" / "12 Dezembro")
+    # Nada de sair da pasta dos projetos nem nome que o Windows recusa.
+    assert vault.project_folder(tmp_path, "Vertis", when, "../{projeto}/a:b?") == (
+        tmp_path / "Vertis" / "ab")
+
+
+def _session_in(config, monkeypatch, brain, tmp_path, choice, **cfg):
+    root, apolo, projects = brain
+    config["notes_dir"] = str(apolo)
+    config.update(cfg)
+    monkeypatch.setattr(config_module, "config_dir", lambda: tmp_path / "appdata")
+    s, path, _ = run_session(config, monkeypatch, FakeTranscriber(), [speech()], [silence()],
+                             summarizer=VaultSummarizer(), choice=choice)
+    return s, path, apolo, projects
+
+
+def test_project_picked_in_the_stop_window_wins(config, monkeypatch, brain, tmp_path):
+    choice = FinalizeChoice(PRESET, project="soultech")
+    s, path, apolo, projects = _session_in(config, monkeypatch, brain, tmp_path, choice)
+    assert path.parent == vault.project_folder(projects, "SoulTech", s.meta.start)
+    assert 'projects: ["[[SoulTech]]"]' in path.read_text(encoding="utf-8")
+
+
+def test_inbox_keeps_the_note_without_project(config, monkeypatch, brain, tmp_path):
+    choice = FinalizeChoice(PRESET, project=PROJECT_INBOX)
+    s, path, apolo, projects = _session_in(config, monkeypatch, brain, tmp_path, choice)
+    assert path.parent == apolo
+    assert "projects:" not in path.read_text(encoding="utf-8").split("---")[1]
+
+
+def test_default_project_inbox_in_the_config(config, monkeypatch, brain, tmp_path):
+    s, path, apolo, projects = _session_in(config, monkeypatch, brain, tmp_path,
+                                           FinalizeChoice(PRESET), default_project="inbox")
+    assert path.parent == apolo
+
+
+def test_folder_picked_by_hand(config, monkeypatch, brain, tmp_path):
+    target = tmp_path / "qualquer" / "pasta"
+    choice = FinalizeChoice(PRESET, folder=str(target))
+    s, path, apolo, projects = _session_in(config, monkeypatch, brain, tmp_path, choice)
+    assert path.parent == target
+    # O projeto continua sendo o que o resumo escolheu.
+    assert 'projects: ["[[Vertis]]"]' in path.read_text(encoding="utf-8")
+
+
+def test_custom_template_from_config(config, monkeypatch, brain, tmp_path):
+    s, path, apolo, projects = _session_in(config, monkeypatch, brain, tmp_path,
+                                           FinalizeChoice(PRESET), folder_template="{projeto}/Atas")
+    assert path.parent == projects / "Vertis" / "Atas"
+
+
+# --------------------------------------------------- tags bloqueadas (01/12)
+
+
+def _tasknotes(root, **settings):
+    folder = root / ".obsidian" / "plugins" / "tasknotes"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "data.json").write_text(json.dumps(settings), encoding="utf-8")
+
+
+def test_tasknotes_tag_is_read_from_the_plugin(tmp_path):
+    assert vault.tasknotes_tag(tmp_path) is None
+    _tasknotes(tmp_path, taskTag="#tarefa", taskIdentificationMethod="tag")
+    assert vault.tasknotes_tag(tmp_path) == "tarefa"
+    _tasknotes(tmp_path, taskTag="tarefa", taskIdentificationMethod="property")
+    assert vault.tasknotes_tag(tmp_path) is None
+    assert vault.blocked_tags(tmp_path, ["#Todo", " "]) == {"todo"}
+
+
+def test_blocked_tags_never_reach_the_model_or_the_note(brain):
+    root, apolo, projects = brain
+    _tasknotes(root, taskTag="task", taskIdentificationMethod="tag")
+    note(root / "2nd Brain" / "TaskNotes" / "t1.md", "tags: [task, vertis]")
+    note(root / "2nd Brain" / "Outra.md", "tags: [todo, Leitura]")
+    ctx = vault.load_context(apolo, projects, blocked=["todo"])
+    assert "task" not in ctx.tags and "todo" not in ctx.tags
+    assert "vertis" in ctx.tags and "Leitura" in ctx.tags
+    found, rest = ctx.match_tags(["Task", "#todo", "vertis", "nova"])
+    assert found == ["vertis"] and rest == ["nova"]
+
+
+def test_blocked_tags_also_drop_from_the_cached_list(brain, tmp_path):
+    root, apolo, projects = brain
+    _tasknotes(root, taskTag="task")
+    cache = tmp_path / "vault_tags.json"
+    cache.write_text(json.dumps({"tags": ["task", "vertis"], "hints": {}}), encoding="utf-8")
+    scan = vault.VaultScan(apolo, projects, cache, blocked=["todo"])  # sem start(): usa o cache
+    scan._done.clear()
+    scan._thread = None
+    ctx = scan.result(wait=0)
+    assert ctx.tags == ["vertis"] and ctx.blocked == {"task", "todo"}
+
+
+def test_blocked_tags_typed_as_text_in_config(tmp_path, monkeypatch):
+    monkeypatch.setattr(config_module, "config_dir", lambda: tmp_path)
+    (tmp_path / "config.json").write_text(json.dumps({"blocked_tags": "task, #todo"}),
+                                          encoding="utf-8")
+    assert config_module.load_config()["blocked_tags"] == ["task", "todo"]
+    assert vault.parse_tag_list("task #todo, ideia") == ["task", "todo", "ideia"]

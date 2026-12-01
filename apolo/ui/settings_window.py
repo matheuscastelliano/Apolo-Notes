@@ -31,6 +31,7 @@ from .. import config as config_module
 from .. import secrets_store, startup
 from ..hotkeys import describe
 from ..i18n import AUTO, LANGUAGE_NAMES, t
+from ..notes.vault import parse_tag_list
 from ..presets import SummaryPreset
 
 log = logging.getLogger(__name__)
@@ -541,7 +542,37 @@ class SettingsWindow:
         row = self._field(where, row, "cfg.projects_dir",
                           self._path_row(where, self._projects_dir_var, "cfg.projects_dir"),
                           "cfg.projects_dir.hint")
-        self._my_name_var = tk.StringVar(value=self._config.get("my_name") or "")
+        self._folder_template_var = tk.StringVar(
+            value=self._config.get("folder_template")
+            or config_module.DEFAULT_CONFIG["folder_template"]
+        )
+        row = self._field(where, row, "cfg.folder_template",
+                          ttk.Entry(where, textvariable=self._folder_template_var),
+                          "cfg.folder_template.hint")
+        self._default_project_labels = {
+            "auto": t("cfg.default_project.auto"),
+            "inbox": t("cfg.default_project.inbox"),
+        }
+        self._default_project_var = tk.StringVar(
+            value=self._default_project_labels.get(self._config.get("default_project"),
+                                                   self._default_project_labels["auto"])
+        )
+        row = self._field(
+            where, row, "cfg.default_project",
+            ttk.Combobox(where, textvariable=self._default_project_var, state="readonly",
+                         values=list(self._default_project_labels.values())),
+            "cfg.default_project.hint",
+        )
+        blocked = self._config.get("blocked_tags")
+        if blocked is None:
+            blocked = config_module.DEFAULT_CONFIG["blocked_tags"]
+        self._blocked_tags_var = tk.StringVar(
+            value=", ".join(blocked) if isinstance(blocked, list) else str(blocked)
+        )
+        row = self._field(where, row, "cfg.blocked_tags",
+                          ttk.Entry(where, textvariable=self._blocked_tags_var),
+                          "cfg.blocked_tags.hint")
+        self._my_name_var =tk.StringVar(value=self._config.get("my_name") or "")
         row = self._field(where, row, "cfg.my_name",
                           ttk.Entry(where, textvariable=self._my_name_var), "cfg.my_name.hint")
         self._block_labels = {
@@ -1017,7 +1048,12 @@ class SettingsWindow:
             or config_module.DEFAULT_CONFIG["notes_dir"],
             "organize_in_vault": bool(self._organize_var.get()),
             "projects_dir": self._projects_dir_var.get().strip(),
-            "my_name": self._my_name_var.get().strip(),
+            "folder_template": self._folder_template_var.get().strip()
+            or config_module.DEFAULT_CONFIG["folder_template"],
+            "default_project": self._selected(self._default_project_var,
+                                              self._default_project_labels, "auto"),
+            "blocked_tags": parse_tag_list(self._blocked_tags_var.get()),
+            "my_name":self._my_name_var.get().strip(),
             "transcript_block": self._selected(self._block_var, self._block_labels, "callout"),
             "default_preset": default_id,
             "on_stop": self._selected(self._on_stop_var, self._on_stop_labels, "ask"),

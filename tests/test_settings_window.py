@@ -75,6 +75,25 @@ def test_save_writes_to_disk_and_shows_saved(root):
     assert len(saved) == 2
 
 
+
+def test_vault_options_round_trip(root):
+    """Tags bloqueadas, modelo de pasta e projeto ao parar (01/12)."""
+    sw, _ = make_window(root)
+    assert sw._blocked_tags_var.get() == "task, todo"
+    assert sw._folder_template_var.get() == "{projeto}/Reuniões/{ano}/{mes} {mes_nome}"
+    sw._blocked_tags_var.set("task, #todo, rascunho")
+    sw._folder_template_var.set("{projeto}/Atas/{ano}")
+    sw._default_project_var.set(i18n.t("cfg.default_project.inbox"))
+    sw._save()
+    on_disk = config_module.load_config()
+    assert on_disk["blocked_tags"] == ["task", "todo", "rascunho"]
+    assert on_disk["folder_template"] == "{projeto}/Atas/{ano}"
+    assert on_disk["default_project"] == "inbox"
+    # Modelo apagado volta para o padrao.
+    sw._folder_template_var.set("  ")
+    sw._save()
+    assert config_module.load_config()["folder_template"] == "{projeto}/Reuniões/{ano}/{mes} {mes_nome}"
+
 def test_saved_message_goes_away(root, monkeypatch):
     monkeypatch.setattr(settings_window, "_SAVED_MS", 10)
     sw, _ = make_window(root)

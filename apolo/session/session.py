@@ -46,7 +46,7 @@ from ..notes.writer import NoteWriter
 from ..presets import SummaryPreset
 from ..providers.base import Segment, Summarizer, Transcriber
 from .spool import Spool, SpoolSession
-from .summary import FinalizeChoice, build_summary
+from .summary import PROJECT_AUTO, PROJECT_INBOX, FinalizeChoice, build_summary
 from .transcript import TranscriptStore, spool_gaps
 from ..voices.identify import VoiceReview, build_review
 from ..voices.library import VoiceLibrary
@@ -623,16 +623,22 @@ class MeetingSession:
             # reuniao nem comecou): uma nota vazia so faria barulho no vault.
             return self._discard()
         vault = self._vault_scan.result() if self._vault_scan is not None else None
+        project = choice.project
+        if project is None:
+            inbox = self.config.get("default_project") == "inbox"
+            project = PROJECT_INBOX if inbox else PROJECT_AUTO
         summary, self.summary_error = build_summary(
             summarizer, self.meta, entries, user_notes, preset,
-            str(self.config.get("my_name") or ""), vault,
+            str(self.config.get("my_name") or ""), vault, project,
         )
         self.writer.write_final(self.meta, summary, entries)
         path = self.writer.rename_for(self.meta.start, self.meta.title or summary.title)
-        if self.meta.projects and self._vault_scan is not None \
-                and self._vault_scan.projects_dir is not None:
-            path = self.writer.move_to(vault_module.project_folder(
-                self._vault_scan.projects_dir, self.meta.projects[0]))
+        if choice.folder.strip():
+            path = self.writer.move_to(Path(choice.folder.strip()))
+        elif self.meta.projects and self._vault_scan is not None:
+            folder = self._vault_scan.folder_for(self.meta.projects[0], self.meta.start)
+            if folder is not None:
+                path = self.writer.move_to(folder)
 
         # O audio era temporario. O que nao foi transcrito ja virou lacuna.
         try:

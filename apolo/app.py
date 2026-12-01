@@ -44,7 +44,7 @@ from .secrets_store import get_api_key
 from .session.session import DONE, DRAINING, ERROR, PREPARING, READY, RECORDING, SUMMARIZING
 from .session.session import MeetingSession, SessionStatus
 from .session.spool import Spool, SpoolSession
-from .notes.vault import start_scan
+from .notes.vault import list_projects, resolve_projects_dir, start_scan
 from .session.summary import FinalizeChoice, resummarize
 from .voices.identify import VoiceReview
 
@@ -182,6 +182,18 @@ class AppController:
 
     def preset_by_id(self, preset_id: str | None) -> SummaryPreset | None:
         return next((p for p in self.presets if p.id == preset_id), None) or self.default_preset()
+
+    def vault_projects(self) -> tuple[list[str] | None, Path | None]:
+        """(projetos, pasta deles) para a janela de parada. (None, None) =
+        sem vault ou desligado: a janela nem mostra o campo Projeto."""
+        try:
+            projects_dir = resolve_projects_dir(self.config)
+        except Exception:
+            log.exception("Nao consegui achar a pasta dos projetos")
+            return None, None
+        if projects_dir is None:
+            return None, None
+        return list_projects(projects_dir), projects_dir
 
     @property
     def busy(self) -> bool:

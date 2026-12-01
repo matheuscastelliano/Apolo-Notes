@@ -3,12 +3,15 @@
 Duas coisas que o resumo usa para encaixar a nota no vault:
 
   - Projetos: as subpastas de `projects_dir` (ex.: "02 PROJETOS 🏆/Vertis").
-    O modelo escolhe entre elas; a nota ganha `projects: ["[[Vertis]]"]` e
-    vai para "<projects_dir>/Vertis/Apolo Notes".
+    O modelo escolhe entre elas (ou voce, na janela de parada); a nota ganha
+    `projects: ["[[Vertis]]"]` e vai para a pasta do modelo `folder_template`,
+    por padrao "<projects_dir>/Vertis/Reuniões/2026/12 Dezembro".
   - Tags: as que ja existem no frontmatter das notas do vault. Em `tags` so
     entram essas (com a grafia do vault, ex.: "SmartOSS"); as palavras-chave
     livres que o modelo inventar vao para `apolo_tags`, para nao poluir a
-    lista de tags do Obsidian.
+    lista de tags do Obsidian. Tags bloqueadas (`blocked_tags` e a tag que o
+    TaskNotes usa para marcar tarefa) nunca entram: com `task` a nota da
+    reuniao virava uma tarefa no TaskNotes (01/12).
 
 O vault e a pasta com `.obsidian`, procurada a partir da pasta das notas.
 Sem vault, nada disso liga e a nota sai como antes.
@@ -23,13 +26,22 @@ import re
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Iterable
 
 log = logging.getLogger(__name__)
 
-# Onde a nota fica dentro da pasta do projeto.
+# Onde a nota ficava dentro da pasta do projeto, antes do `folder_template`.
+# A busca de tags ainda pula essas pastas: as notas antigas do Apolo tem as
+# tags antigas dele.
 PROJECT_NOTES_FOLDER = "Apolo Notes"
+# Pasta da nota dentro de `projects_dir`. Ver `project_folder`.
+DEFAULT_FOLDER_TEMPLATE = "{projeto}/Reuniões/{ano}/{mes} {mes_nome}"
+MONTHS_PT = ("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho",
+             "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro")
+MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July",
+             "August", "September", "October", "November", "December")
 # Pastas que nao sao notas de ninguem.
 _SKIP_DIRS = {".obsidian", ".trash", ".git", "node_modules"}
 # So o comeco do arquivo: o frontmatter fica la.
@@ -49,6 +61,12 @@ class VaultContext:
     # Projeto -> "tags: vertis, SmartOSS; pessoas: Marcos, Gustavo". Sem isso
     # o modelo nao sabe que uma reuniao sobre o OSS e da Vertis (26/11).
     hints: dict[str, str] = field(default_factory=dict)
+    # Tags que nunca entram na nota, nem em `apolo_tags`.
+    blocked: set[str] = field(default_factory=set)
+
+    def __post_init__(self) -> None:
+        self.blocked = {str(b).casefold() for b in self.blocked}
+        self.tags = [t for t in self.tags if t.casefold() not in self.blocked]
 
     def match_tags(self, tags: Iterable[str]) -> tuple[list[str], list[str]]:
         """(as que existem no vault, com a grafia dele; as outras)."""
@@ -57,7 +75,7 @@ class VaultContext:
         rest: list[str] = []
         for tag in tags:
             tag = str(tag).strip().lstrip("#")
-            if not tag:
+            if not tag or tag.casefold() in self.blocked:
                 continue
             hit = known.get(tag.casefold())
             target, value = (found, hit) if hit else (rest, tag)
@@ -153,7 +171,8 @@ def _apolo_generic_tags() -> set[str]:
 
 
 def scan_vault(
-    root: Path, skip: Iterable[Path] = (), projects_dir: Path | None = None
+    root: Path, skip: Iterable[Path] = (), projects_dir: Path | None = None,
+    blocked: Iterable[str] = (),
 ) -> tuple[list[str], dict[str, str]]:
     """(tags do vault, pistas por projeto).
 
@@ -166,7 +185,7 @@ def scan_vault(
     projects = list_projects(projects_dir)
     by_name = {p.casefold(): p for p in projects}
     base = os.path.normcase(str(projects_dir)) if projects_dir else None
-    generic = _apolo_generic_tags()
+    generic = _apolo_generic_tags() | {str(b).casefold() for b in blocked}
     seen: dict[str, str] = {}
     tag_count: dict[str, Counter] = {p: Counter() for p in projects}
     people: dict[str, Counter] = {p: Counter() for p in projects}
@@ -218,17 +237,59 @@ def scan_tags(root: Path, skip: Iterable[Path] = ()) -> list[str]:
     return scan_vault(root, skip)[0]
 
 
-def load_context(notes_dir: Path, projects_dir: Path | None) -> VaultContext | None:
+def load_context(
+    notes_dir: Path, projects_dir: Path | None, blocked: Iterable[str] = ()
+) -> VaultContext | None:
     """None = a pasta das notas nao esta num vault do Obsidian."""
     root = find_vault_root(notes_dir)
     if root is None:
         return None
+    blocked = blocked_tags(root, blocked)
     try:
-        tags, hints = scan_vault(root, skip=[notes_dir], projects_dir=projects_dir)
+        tags, hints = scan_vault(root, skip=[notes_dir], projects_dir=projects_dir,
+                                 blocked=blocked)
     except OSError as exc:
         log.warning("Tags do vault: %s", exc)
         tags, hints = [], {}
-    return VaultContext(projects=list_projects(projects_dir), tags=tags, hints=hints)
+    return VaultContext(projects=list_projects(projects_dir), tags=tags, hints=hints,
+                        blocked=blocked)
+
+
+def tasknotes_tag(vault_root: Path) -> str | None:
+    """A tag com que o plugin TaskNotes marca uma nota como tarefa, se ele
+    estiver identificando tarefas por tag."""
+    path = Path(vault_root) / ".obsidian" / "plugins" / "tasknotes" / "data.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    if data.get("taskIdentificationMethod", "tag") != "tag":
+        return None
+    tag = str(data.get("taskTag") or "task").strip().lstrip("#")
+    return tag or None
+
+
+def parse_tag_list(value) -> list[str]:
+    """`["task", "todo"]` ou "task, #todo" -> ["task", "todo"]."""
+    if isinstance(value, str):
+        value = value.replace(";", ",").replace(" ", ",").split(",")
+    out: list[str] = []
+    for item in value or ():
+        tag = str(item).strip().lstrip("#").strip()
+        if tag and tag not in out:
+            out.append(tag)
+    return out
+
+
+def blocked_tags(vault_root: Path | None, configured: Iterable[str] = ()) -> set[str]:
+    """As tags da config mais a do TaskNotes (casefold)."""
+    out = {t.casefold() for t in parse_tag_list(list(configured))}
+    tag = tasknotes_tag(vault_root) if vault_root is not None else None
+    if tag:
+        out.add(tag.casefold())
+    return out
 
 
 def guess_projects_dir(vault_root: Path) -> Path | None:
@@ -253,14 +314,14 @@ def guess_projects_dir(vault_root: Path) -> Path | None:
     return None
 
 
-def start_scan(config: dict) -> "VaultScan | None":
-    """Comeca a ler o vault (thread). None = desligado ou sem vault."""
+def resolve_projects_dir(config: dict) -> Path | None:
+    """A pasta dos projetos: a da config ou a adivinhada no vault. None =
+    desligado, sem vault ou a pasta nao existe."""
     from .. import config as config_module
 
     if not config.get("organize_in_vault", True):
         return None
-    notes = config_module.notes_dir(config)
-    root = find_vault_root(notes)
+    root = find_vault_root(config_module.notes_dir(config))
     if root is None:
         return None
     raw = str(config.get("projects_dir") or "").strip()
@@ -268,12 +329,52 @@ def start_scan(config: dict) -> "VaultScan | None":
     if projects is not None and not projects.is_dir():
         log.warning("Projetos: pasta %s nao existe", projects)
         projects = None
+    return projects
+
+
+def start_scan(config: dict) -> "VaultScan | None":
+    """Comeca a ler o vault (thread). None = desligado ou sem vault."""
+    from .. import config as config_module
+
+    if not config.get("organize_in_vault", True):
+        return None
+    notes = config_module.notes_dir(config)
+    if find_vault_root(notes) is None:
+        return None
     cache = config_module.config_dir() / "vault_tags.json"
-    return VaultScan(notes, projects, cache).start()
+    template = str(config.get("folder_template") or "").strip() or DEFAULT_FOLDER_TEMPLATE
+    return VaultScan(notes, resolve_projects_dir(config), cache,
+                     blocked=parse_tag_list(config.get("blocked_tags")),
+                     folder_template=template).start()
 
 
-def project_folder(projects_dir: Path, project: str) -> Path:
-    return Path(projects_dir) / project / PROJECT_NOTES_FOLDER
+def project_folder(
+    projects_dir: Path, project: str, when: datetime | None = None,
+    template: str = DEFAULT_FOLDER_TEMPLATE,
+) -> Path:
+    """A pasta da nota do projeto, pelo modelo. Campos: {projeto}, {ano},
+    {mes} (12), {mes_nome} (Dezembro) e {month_name} (December); tambem
+    {project}, {year} e {month}. Modelo invalido = o padrao."""
+    when = when or datetime.now()
+    values = {
+        "projeto": project, "project": project,
+        "ano": f"{when.year}", "year": f"{when.year}",
+        "mes": f"{when.month:02d}", "month": f"{when.month:02d}",
+        "mes_nome": MONTHS_PT[when.month - 1], "month_name": MONTHS_EN[when.month - 1],
+    }
+    try:
+        relative = (template or DEFAULT_FOLDER_TEMPLATE).format(**values)
+    except (KeyError, IndexError, ValueError) as exc:
+        log.warning("Modelo de pasta %r invalido (%s); usando o padrao", template, exc)
+        relative = DEFAULT_FOLDER_TEMPLATE.format(**values)
+    parts = [p.strip() for p in relative.replace("\\", "/").split("/")]
+    parts = [_safe_folder_name(p) for p in parts if p and p not in (".", "..")]
+    return Path(projects_dir).joinpath(*parts) if parts else Path(projects_dir) / project
+
+
+def _safe_folder_name(name: str) -> str:
+    """Sem os caracteres que o Windows nao aceita em nome de pasta."""
+    return re.sub(r'[<>:"|?*\x00-\x1f]', "", name).rstrip(" .") or "_"
 
 
 # --------------------------------------------------------------- cache
@@ -285,10 +386,13 @@ def project_folder(projects_dir: Path, project: str) -> Path:
 
 
 class VaultScan:
-    def __init__(self, notes_dir: Path, projects_dir: Path | None, cache_file: Path | None):
+    def __init__(self, notes_dir: Path, projects_dir: Path | None, cache_file: Path | None,
+                 blocked: Iterable[str] = (), folder_template: str = DEFAULT_FOLDER_TEMPLATE):
         self.notes_dir = Path(notes_dir)
         self.projects_dir = Path(projects_dir) if projects_dir else None
         self.cache_file = cache_file
+        self.blocked = list(blocked)
+        self.folder_template = folder_template
         self._result: VaultContext | None = None
         self._done = threading.Event()
         self._thread: threading.Thread | None = None
@@ -300,7 +404,7 @@ class VaultScan:
 
     def _run(self) -> None:
         try:
-            self._result = load_context(self.notes_dir, self.projects_dir)
+            self._result = load_context(self.notes_dir, self.projects_dir, self.blocked)
             if self._result is not None:
                 self._save_cache(self._result)
         except Exception:
@@ -320,7 +424,14 @@ class VaultScan:
         tags, hints = self._load_cache()
         projects = list_projects(self.projects_dir)
         return VaultContext(projects=projects, tags=tags,
-                            hints={p: h for p, h in hints.items() if p in projects})
+                            hints={p: h for p, h in hints.items() if p in projects},
+                            blocked=blocked_tags(find_vault_root(self.notes_dir), self.blocked))
+
+    def folder_for(self, project: str, when: datetime | None = None) -> Path | None:
+        """A pasta da nota desse projeto (None = sem pasta de projetos)."""
+        if self.projects_dir is None:
+            return None
+        return project_folder(self.projects_dir, project, when, self.folder_template)
 
     def _save_cache(self, ctx: VaultContext) -> None:
         if self.cache_file is None:

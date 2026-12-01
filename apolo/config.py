@@ -29,6 +29,9 @@ OVERLAY_MODES = ("always", "errors", "never")
 ON_STOP_MODES = ("ask", "auto")
 # Como a transcricao aparece recolhida na nota.
 TRANSCRIPT_BLOCKS = ("callout", "details")
+# Projeto da nota: o resumo escolhe (auto) ou fica na pasta das notas ate
+# voce escolher outro na janela de parada (inbox).
+DEFAULT_PROJECT_MODES = ("auto", "inbox")
 
 DEFAULT_CONFIG: dict[str, Any] = {
     # None = dispositivo padrao. Caso contrario, o nome do device (nao o
@@ -49,11 +52,18 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Onde as notas .md sao escritas. Pode ser o vault do Obsidian.
     "notes_dir": "~/Documents/Apolo",
     # Com as notas num vault do Obsidian (notes/vault.py): `tags` so com tags
-    # que ja existem no vault, e a nota vai para "<projeto>/Apolo Notes".
+    # que ja existem no vault, e a nota vai para a pasta do projeto.
     "organize_in_vault": True,
     # Pasta com uma subpasta por projeto. Vazio = procura no vault uma pasta
     # com "projeto"/"project" no nome (ex.: "02 PROJETOS 🏆").
     "projects_dir": "",
+    # Onde a nota fica dentro de `projects_dir`. Campos: {projeto}, {ano},
+    # {mes} (12), {mes_nome} (Dezembro), {month_name} (December).
+    "folder_template": "{projeto}/Reuniões/{ano}/{mes} {mes_nome}",
+    # Projeto que ja vem marcado na janela de parada - ver DEFAULT_PROJECT_MODES.
+    "default_project": "auto",
+    # Tags que nunca entram na nota. A do TaskNotes entra sozinha.
+    "blocked_tags": ["task", "todo"],
     # None = %LOCALAPPDATA%\Apolo\spool. Audio temporario, apagado no fim.
     "spool_dir": None,
     # Guardar o audio da reuniao (FLAC por canal). Desligado por padrao.
@@ -225,6 +235,12 @@ def load_config() -> dict[str, Any]:
         config["on_stop"] = "ask"
     if config.get("transcript_block") not in TRANSCRIPT_BLOCKS:
         config["transcript_block"] = "callout"
+    if config.get("default_project") not in DEFAULT_PROJECT_MODES:
+        config["default_project"] = "auto"
+    if isinstance(config.get("blocked_tags"), str):
+        config["blocked_tags"] = [
+            tag.strip().lstrip("#") for tag in config["blocked_tags"].split(",") if tag.strip()
+        ]
     if isinstance(config.get("languages"), str):
         # Editado a mao como "pt, en": aceita.
         config["languages"] = [
