@@ -261,6 +261,38 @@ def test_reverse_check_catches_a_borrowed_name(tmp_path):
     assert review.suggested() == {"V1": "Marcos", "V2": "Ana"}
 
 
+def test_people_of_the_meeting_type_are_compared_without_typing_them(tmp_path):
+    # Reuniao de POs: Marcos, Isabela e Gustavo podem estar. Ninguem foi
+    # digitado em "Quem esta", a Isabela faltou e as duas vozes sao reconhecidas.
+    tr = tracker_with(tmp_path, {"A": 5, "B": 6})
+    lib = VoiceLibrary(tmp_path / "lib")
+    lib.add_sample("Marcos", tone(5))
+    lib.add_sample("Isabela", tone(5, 300))
+    lib.add_sample("Gustavo", tone(6))
+    fake = FakeDiarizer(naming({"clips": [5, 6], "suggest": ["Marcos", "Gustavo"],
+                                "back": ["V1", "V2"]}))
+    review = build_review(tr, entries_for(tr), [], "Matheus", lib, fake,
+                          possible=["Marcos", "Matheus", "Isabela", "Gustavo"])
+    assert review.suggested() == {"V1": "Marcos", "V2": "Gustavo"}
+    assert review.auto is True
+    assert set(fake.calls[0]["refs"]) == {"Marcos", "Isabela", "Gustavo"}  # referencias usadas
+    assert review.names[:3] == ["Marcos", "Isabela", "Gustavo"]  # sem o Matheus
+
+
+def test_preset_people_one_guest_counts_as_there_many_only_possible(tmp_path):
+    from apolo.presets import SummaryPreset
+
+    config = {"my_name": "Matheus"}
+    one = SummaryPreset(id="g", name="1:1", system_prompt="x", people=["Matheus", "Gustavo"])
+    s = MeetingSession(config, one, FakeTranscriber(), on_status=lambda st: None)
+    assert s.expected_participants == ["Matheus", "Gustavo"]
+    many = SummaryPreset(id="p", name="POs", system_prompt="x",
+                         people=["Marcos", "Isabela", "Gustavo"])
+    s = MeetingSession(config, many, FakeTranscriber(), on_status=lambda st: None)
+    assert s.expected_participants == []
+    assert s.possible_people == ["Marcos", "Isabela", "Gustavo"]
+
+
 def test_nothing_to_review(tmp_path):
     tr = tracker_with(tmp_path, {"A": 5, "B": 1})  # B fala 1 s: nao conta
     lib = VoiceLibrary(tmp_path / "lib")

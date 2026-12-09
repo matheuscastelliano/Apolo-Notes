@@ -26,6 +26,11 @@ class SummaryPreset:
     languages: list[str] | None = None
     # None = usa o text_model global do config.json.
     text_model: str | None = None
+    # Quem costuma estar neste tipo de reuniao (voce pode estar na lista).
+    # Com uma pessoa so, ela entra como "Quem esta". Com varias, sao as
+    # pessoas possiveis: o Apolo compara as vozes com as delas e na nota so
+    # entra quem teve a voz reconhecida.
+    people: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not self.id or not self.name:

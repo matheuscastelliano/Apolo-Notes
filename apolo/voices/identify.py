@@ -102,9 +102,18 @@ def build_review(
     library: VoiceLibrary,
     diarizer: Diarizer,
     languages: list[str] | None = None,
+    possible: list[str] | None = None,
 ) -> VoiceReview | None:
-    """None = nao ha o que validar (nenhuma voz, ou so uma e ninguem listado)."""
-    people = guests(participants, my_name)
+    """None = nao ha o que validar (nenhuma voz, ou so uma e ninguem listado).
+
+    `possible` = as pessoas do tipo de reuniao: quem pode estar. Contam como
+    os participantes para buscar a voz na biblioteca, mas so viram nome de
+    alguem se a voz bater.
+    """
+    people: list[str] = []
+    for name in [*guests(participants, my_name), *guests(possible or [], my_name)]:
+        if not any(same_name(name, n) for n in people):
+            people.append(name)
     voices = candidates(tracker, entries)
     if not voices or (len(voices) == 1 and len(people) < 2):
         return None

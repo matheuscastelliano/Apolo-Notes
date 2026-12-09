@@ -190,6 +190,11 @@ class MeetingSession:
         self.tracker: VoiceTracker | None = None
         # "Quem esta na reuniao", informado durante a gravacao (opcional).
         self.expected_participants: list[str] = []
+        # Quem costuma estar neste tipo de reuniao (preset.people). Uma
+        # pessoa so ja e "quem esta"; varias sao so possiveis.
+        self.possible_people: list[str] = [p.strip() for p in preset.people if p and p.strip()]
+        if len(guests(self.possible_people, str(config.get("my_name") or ""))) == 1:
+            self.expected_participants = list(self.possible_people)
         self._library = library
         self._voices_pending = False
         self._identifying = False
@@ -568,6 +573,7 @@ class MeetingSession:
                 self.tracker, entries, participants, str(self.config.get("my_name") or ""),
                 self.library, self.transcriber,
                 self.preset.languages or self.config.get("languages"),
+                possible=self.possible_people,
             )
         except Exception:
             log.exception("Vozes: falha ao montar a validacao")

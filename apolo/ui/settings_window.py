@@ -33,6 +33,7 @@ from ..hotkeys import describe
 from ..i18n import AUTO, LANGUAGE_NAMES, t
 from ..notes.vault import parse_tag_list
 from ..presets import SummaryPreset
+from .people_dialog import split_names
 
 log = logging.getLogger(__name__)
 
@@ -811,6 +812,10 @@ class SettingsWindow:
         self._prompt_text = tk.Text(form, height=12, wrap="word", font=("Segoe UI", 9))
         row = self._field(form, row, "cfg.preset.prompt", self._prompt_text,
                           "cfg.preset.prompt.hint")
+        self._preset_people_var = tk.StringVar()
+        row = self._field(form, row, "cfg.preset.people",
+                          ttk.Entry(form, textvariable=self._preset_people_var),
+                          "cfg.preset.people.hint")
         self._preset_keywords_text = tk.Text(form, height=4, wrap="word", font=self._mono_font)
         row = self._field(form, row, "cfg.preset.keywords", self._preset_keywords_text,
                           "cfg.preset.keywords.hint")
@@ -856,6 +861,7 @@ class SettingsWindow:
         self._name_var.set(preset.name)
         self._description_var.set(preset.description)
         self._set_text(self._prompt_text, preset.system_prompt)
+        self._preset_people_var.set(", ".join(preset.people))
         self._set_text(self._preset_keywords_text, "\n".join(preset.keywords))
         self._preset_languages_var.set(", ".join(preset.languages or []))
         self._preset_model_var.set(preset.text_model or "")
@@ -877,6 +883,7 @@ class SettingsWindow:
             self._default_preset_var.set(preset.name)  # renomeou o padrao
         preset.description = self._description_var.get().strip()
         preset.system_prompt = self._get_text(self._prompt_text)
+        preset.people = split_names(self._preset_people_var.get())
         preset.keywords = _lines(self._get_text(self._preset_keywords_text))
         preset.languages = _codes(self._preset_languages_var.get()) or None
         preset.text_model = self._preset_model_var.get().strip() or None

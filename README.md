@@ -44,6 +44,10 @@ já tiver uma salva, o Apolo usa a mesma até você configurar outra.
    pasta para o seu vault, se quiser.
 2. **Entrou na reunião:** clique no ícone da bandeja (o sol) ▸ **Iniciar
    gravação**, ou use **Iniciar com o tipo de resumo** para escolher já um tipo.
+   Reunião que se repete (planning, refinamento...) merece um tipo próprio com
+   o campo **Pessoas** preenchido (Configurações ▸ Tipos de resumo): as vozes
+   são comparadas com as dessas pessoas sem você digitar ninguém, e na nota
+   entra só quem foi reconhecido.
    Espere o indicador sair de "Preparando..." para "Gravando" (com fone
    Bluetooth leva ~1,5 s).
 3. **Durante:** a nota `AAAA-MM-DD HHMM - Gravando.md` vai crescendo. Clique no

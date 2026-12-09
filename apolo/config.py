@@ -152,7 +152,10 @@ def retranslate_presets(
     new = {d["id"]: d for d in default_presets(new_language)}
     out = []
     for preset in presets:
-        if preset.to_dict() == old.get(preset.id):
+        # Compara ja como preset: campo novo com valor padrao (people=[])
+        # nao conta como edicao.
+        default = old.get(preset.id)
+        if default is not None and preset.to_dict() == SummaryPreset.from_dict(default).to_dict():
             out.append(SummaryPreset.from_dict(new[preset.id]))
         else:
             out.append(preset)
