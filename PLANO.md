@@ -338,8 +338,10 @@ O maior risco técnico vem primeiro.
 - Sugerir gravação quando o mic for aberto pelo Teams/Zoom/navegador
 - Captura só do processo da reunião (Win process loopback / nó PipeWire)
 - Cancelamento de eco (WebRTC AEC) para usar sem fone
-- Providers locais: faster-whisper (STT) e Ollama/llama.cpp (resumo)
-- Diarização dos "Outros": plano em [PLANO_VOZES.md](PLANO_VOZES.md)
+- Providers locais: faster-whisper (STT) e Ollama/llama.cpp (resumo). Pedido do Mat em 09/12/2026: ter a **opção** de transcrever com Whisper local, mesmo sem usar sempre. Ele ligaria quando quiser economizar. No notebook dele (i5-1235U, sem GPU dedicada, 16 GB) o realista é processar depois da reunião, não ao vivo. Resumo local tem prioridade baixa, porque o resumo é a parte mais barata (gpt-5.6-luna: US$ 0,20 / 1,20 por 1M tokens).
+- Transcrição pelo Groq (`whisper-large-v3-turbo`, US$ 0,04/h contra US$ 0,27/h do `gpt-transcribe`) como alternativa barata na nuvem. O Mat topa usar.
+- Lista de modelos de texto vinda da API (`/v1/models`) em vez de luna/terra/sol fixos.
+- Diarização dos "Outros": plano em [PLANO_VOZES.md](PLANO_VOZES.md). **Atenção:** a OpenAI marcou o `gpt-4o-transcribe-diarize` como deprecated, com desligamento em **26/02/2027**. Até 09/12/2026 nenhum modelo novo da OpenAI separa vozes. É preciso achar um substituto antes dessa data (AssemblyAI, Deepgram ou outro), senão a separação de vozes para.
 - Resumo map-reduce para reuniões muito longas
 - Empacotamento (instalador)
 
