@@ -32,10 +32,11 @@ Vantagem extra: uma chamada só no fim tira as janelas, a troca de letras entre 
 
 Saída: um `spike/RESULTADOS_ELEVEN.md` com os números e a decisão entre o item 1 e o item 2.
 
-### E1: provedor ElevenLabs e separação no fim
+### E1: provedores de vozes à escolha e separação no fim
 
-- `providers/elevenlabs_provider.py` com `diarize_file(wav, keyterms, languages) -> list[Segment com voz]`, erros mapeados para `TransientError`, `QuotaError` e `CredentialsError`, como no da OpenAI.
-- Chave no Gerenciador de Credenciais (`secrets_store`, usuário `elevenlabs_api_key`), um campo nas Configurações com botão "Testar" e o provedor de vozes escolhido ali (OpenAI até fev/2027, ElevenLabs, desligado).
+- O Mat escolhe o provedor nas Configurações: **ElevenLabs**, **Deepgram**, OpenAI (até fev/2027) ou desligado. Uma interface só (`FileDiarizer.diarize_file(wav, keyterms, languages) -> palavras com voz`), com um módulo por provedor (`providers/elevenlabs_provider.py`, `providers/deepgram_provider.py`). Os erros viram `TransientError`, `QuotaError` e `CredentialsError`, como no da OpenAI.
+- Os dois cobram por uso, com crédito comprado antes, como a OpenAI. O Deepgram dá US$ 200 de crédito sem prazo, cerca de 2,5 anos no uso do Mat. O ElevenLabs vende crédito avulso em Subscription ▸ ElevenAPI, válido por 12 meses, e aceita o plano grátis.
+- Uma chave por provedor no Gerenciador de Credenciais (`secrets_store`, usuários `elevenlabs_api_key` e `deepgram_api_key`), um campo nas Configurações com botão "Testar".
 - O spool guarda o áudio dos Outros até o fim da reunião, mesmo com "salvar áudio" desligado, e apaga ao terminar, como já faz com o resto.
 - No fim: uma chamada, as vozes viram "Voz A, B..." e entram no "Quem é quem" de hoje (▶, juntar, salvar amostra). Sem chave ou com erro, a nota sai sem vozes, como hoje com a separação desligada. O retomar do spool refaz a chamada.
 - Testes com provedor falso, mais um `--simulate` com as 3 reuniões reais.
