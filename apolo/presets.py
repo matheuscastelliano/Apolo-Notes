@@ -27,10 +27,20 @@ class SummaryPreset:
     # None = usa o text_model global do config.json.
     text_model: str | None = None
     # Quem costuma estar neste tipo de reuniao (voce pode estar na lista).
-    # Com uma pessoa so, ela entra como "Quem esta". Com varias, sao as
-    # pessoas possiveis: o Apolo compara as vozes com as delas e na nota so
-    # entra quem teve a voz reconhecida.
+    # Vem preenchido no "Quem estava" da janela de parada (voce apaga quem
+    # faltou) e o Apolo compara as vozes com as dessas pessoas. Com uma
+    # pessoa so alem de voce, a separacao de vozes pausa (conversa a dois).
     people: list[str] = field(default_factory=list)
+
+    @property
+    def default_title(self) -> str:
+        """Titulo que ja vem na janela de parada: o nome do tipo, se for uma
+        reuniao recorrente (tem Pessoas). Vazio = o resumo escolhe (10/12)."""
+        return self.name if self.people else ""
+
+    @property
+    def default_people(self) -> list[str]:
+        return [p.strip() for p in self.people if p and p.strip()]
 
     def __post_init__(self) -> None:
         if not self.id or not self.name:

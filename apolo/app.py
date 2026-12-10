@@ -331,7 +331,11 @@ class AppController:
 
     def _request_choice(self, session: MeetingSession, ask: bool = True) -> "_Choice":
         """Abre a janela de parada (ou nao, com on_stop = auto)."""
-        choice = _Choice(FinalizeChoice(session.preset, participants=session.expected_participants))
+        preset = session.preset
+        choice = _Choice(FinalizeChoice(
+            preset, title=preset.default_title,
+            participants=session.expected_participants or preset.default_people,
+        ))
         choice.ask = ask and self.config.get("on_stop") != "auto"
         if not ask or self.config.get("on_stop") == "auto" or self._ask_finalize is None:
             choice.set(choice.default)

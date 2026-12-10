@@ -72,8 +72,21 @@ def ask_finalize(
 
     names = [p.name for p in presets]
     preset_var = tk.StringVar(value=selected.name)
-    title_var = tk.StringVar(value=initial_title)
-    people_var = tk.StringVar(value=", ".join(initial_participants or []))
+    # Sem titulo/pessoas vindos de fora, vale o que o tipo tem cadastrado. Trocar
+    # o tipo troca os dois, enquanto o campo ainda tiver o valor do tipo anterior.
+    auto = {"title": selected.default_title, "people": ", ".join(selected.default_people)}
+    title_var = tk.StringVar(value=initial_title or auto["title"])
+    people_var = tk.StringVar(value=", ".join(initial_participants or []) or auto["people"])
+
+    def on_type(_event=None) -> None:
+        preset = next((p for p in presets if p.name == preset_var.get()), None)
+        if preset is None:
+            return
+        new = {"title": preset.default_title, "people": ", ".join(preset.default_people)}
+        for key, var in (("title", title_var), ("people", people_var)):
+            if var.get().strip() in ("", auto[key]):
+                var.set(new[key])
+        auto.update(new)
 
     fields = (
         ("stop.type", ttk.Combobox(frame, textvariable=preset_var, values=names,
@@ -81,6 +94,7 @@ def ask_finalize(
         ("stop.title", ttk.Entry(frame, textvariable=title_var, width=34)),
         ("stop.people", ttk.Entry(frame, textvariable=people_var, width=34)),
     )
+    fields[0][1].bind("<<ComboboxSelected>>", on_type)
     for key, widget in fields:
         ttk.Label(frame, text=t(key)).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=3)
         widget.grid(row=row, column=1, sticky="ew", pady=3)

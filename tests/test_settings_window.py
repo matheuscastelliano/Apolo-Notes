@@ -245,3 +245,52 @@ def test_voices_dialog_explains_the_letter_that_was_left_out(tk_root):
     texts = [w.cget("text") for w in _widgets(win, ttk.Label)]
     assert any("Voz C (2 s)" in text and "falar pouco" in text for text in texts)
     win.destroy()
+
+
+def test_stop_window_fills_title_and_people_from_the_meeting_type(tk_root):
+    """10/12: com o tipo cadastrado, Titulo e Quem estava vinham vazios."""
+    from apolo.presets import SummaryPreset
+    from apolo.ui.stop_dialog import ask_finalize
+
+    geral = SummaryPreset(id="geral", name="Geral", system_prompt="x")
+    pos = SummaryPreset(id="p1", name="Planejamento de POs", system_prompt="x",
+                        people=["Ana", "Bia", "Caio"])
+    gestao = SummaryPreset(id="p2", name="Gestão", system_prompt="x", people=["Davi", "Edu"])
+    got = []
+    win = ask_finalize(tk_root, title="x", presets=[geral, pos, gestao], selected=pos,
+                       on_done=got.append)
+    entries = [w for w in win.winfo_children()[0].winfo_children()
+               if w.winfo_class() == "TEntry"]
+    combo = next(w for w in win.winfo_children()[0].winfo_children()
+                 if w.winfo_class() == "TCombobox")
+    assert [e.get() for e in entries] == ["Planejamento de POs", "Ana, Bia, Caio"]
+    # Trocar o tipo troca os dois; o que voce digitou fica.
+    entries[0].delete(0, "end")
+    entries[0].insert(0, "Planning especial")
+    combo.set("Gestão")
+    combo.event_generate("<<ComboboxSelected>>")
+    tk_root.update()
+    assert [e.get() for e in entries] == ["Planning especial", "Davi, Edu"]
+    combo.set("Geral")
+    combo.event_generate("<<ComboboxSelected>>")
+    tk_root.update()
+    assert [e.get() for e in entries] == ["Planning especial", ""]
+    win.event_generate("<Escape>")
+    tk_root.update()
+    assert got[0].preset is geral and got[0].title == "Planning especial"
+
+
+def test_stop_window_keeps_people_said_during_the_meeting(tk_root):
+    from apolo.presets import SummaryPreset
+    from apolo.ui.stop_dialog import ask_finalize
+
+    pos = SummaryPreset(id="p1", name="POs", system_prompt="x", people=["Ana", "Bia"])
+    got = []
+    win = ask_finalize(tk_root, title="x", presets=[pos], selected=pos, on_done=got.append,
+                       initial_participants=["Ana"])
+    entries = [w for w in win.winfo_children()[0].winfo_children()
+               if w.winfo_class() == "TEntry"]
+    assert [e.get() for e in entries] == ["POs", "Ana"]
+    win.event_generate("<Escape>")
+    tk_root.update()
+    assert got and got[0].participants == ["Ana"]
